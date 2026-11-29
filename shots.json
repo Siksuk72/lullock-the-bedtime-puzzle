@@ -1,1 +1,1 @@
-[{"name":"1-start.jpg","query":"?shot=start&seed=1"},{"name":"2-dim.jpg","query":"?shot=dim&seed=1"},{"name":"3-breathe.jpg","query":"?shot=breathe&seed=1"}]
+{"shots":[{"file":"1-cover.jpg","label":"cover","note":"The lighthouse, the beam, and three boats on the dark sea."},{"file":"2-home.jpg","label":"home","note":"One boat sailing home in the beam, the lamp a third dimmer."},{"file":"3-breathe.jpg","label":"breathe","note":"The lamp out, the harbor near-dark, the breathing circle opening."}]}
