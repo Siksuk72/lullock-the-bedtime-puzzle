@@ -1,100 +1,58 @@
-// Pointer and keyboard input, and nothing else. Dragging turns the dial by the angle of
-// the hand around its centre; the arrow keys turn it slowly; Space or a click begins;
-// M mutes; R begins a fresh quiet round once the breathing cue has ended.
-import { FIELD } from './config.js';
+// input.js — turn the lamp, slowly, with a drag or the arrow keys.
+// The lamp's speed is capped in main.js; here we only read intent.
 
-export const ACTION_BEGIN = 1;
-export const ACTION_MUTE = 2;
-export const ACTION_RESTART = 4;
+const input = {
+  dragging: false,
+  targetAngle: 0.55, // where the player is asking the lamp to point
+  leftHeld: false,
+  rightHeld: false,
+  started: false, // true after the first touch or key (starts sound, leaves title)
+};
 
-export function createInput(canvas) {
-  let actions = 0;
-  let keyDirection = 0;
-  let dragging = false;
-  let lastAngle = 0;
-  let dragDelta = 0;
-  const keys = new Set();
-
-  function pointerAngle(event) {
+function inputInit(canvas) {
+  const toAngle = (clientX) => {
     const rect = canvas.getBoundingClientRect();
-    const scaleX = FIELD.width / rect.width;
-    const scaleY = FIELD.height / rect.height;
-    const x = (event.clientX - rect.left) * scaleX - FIELD.centerX;
-    const y = (event.clientY - rect.top) * scaleY - FIELD.centerY;
-    return Math.atan2(y, x);
-  }
+    const x = ((clientX - rect.left) / rect.width) * LL.W;
+    const y = ((clientY - rect.top) / rect.height) * LL.H;
+    // Aim from the lamp toward the pointer, clamped to the lamp's sweep.
+    const a = Math.atan2(y - LAMP.y, x - LAMP.x);
+    return clamp(a, LAMP.minAngle, LAMP.maxAngle);
+  };
 
-  function onPointerDown(event) {
-    canvas.setPointerCapture(event.pointerId);
-    dragging = true;
-    lastAngle = pointerAngle(event);
-    dragDelta = 0;
-    actions |= ACTION_BEGIN;
-  }
+  canvas.addEventListener('pointerdown', (e) => {
+    input.started = true;
+    lullabyStart();
+    input.dragging = true;
+    input.targetAngle = toAngle(e.clientX);
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!input.dragging) return;
+    input.targetAngle = toAngle(e.clientX);
+  });
+  const endDrag = () => { input.dragging = false; };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
 
-  function onPointerMove(event) {
-    if (!dragging) return;
-    const angle = pointerAngle(event);
-    let delta = angle - lastAngle;
-    if (delta > Math.PI) delta -= Math.PI * 2;
-    if (delta < -Math.PI) delta += Math.PI * 2;
-    // One frame's turn is capped, so a wild flick can never spin the dial fast.
-    dragDelta += Math.max(-0.06, Math.min(0.06, delta));
-    lastAngle = angle;
-  }
-
-  function onPointerUp() {
-    dragging = false;
-  }
-
-  function onKeyDown(event) {
-    if (event.repeat) return;
-    keys.add(event.code);
-    if (event.code === 'Space' || event.code === 'Enter') actions |= ACTION_BEGIN;
-    else if (event.code === 'KeyM') actions |= ACTION_MUTE;
-    else if (event.code === 'KeyR') actions |= ACTION_RESTART;
-    if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') event.preventDefault();
-    updateDirection();
-  }
-
-  function onKeyUp(event) {
-    keys.delete(event.code);
-    updateDirection();
-  }
-
-  function updateDirection() {
-    const left = keys.has('ArrowLeft') || keys.has('KeyA') ? -1 : 0;
-    const right = keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0;
-    keyDirection = left + right;
-  }
-
-  function takeActions() {
-    const taken = actions;
-    actions = 0;
-    return taken;
-  }
-
-  /** The drag's turn since the last frame, in radians; the dial consumes it once. */
-  function takeDrag() {
-    const taken = dragDelta;
-    dragDelta = 0;
-    return taken;
-  }
-
-  function isDragging() {
-    return dragging;
-  }
-
-  function direction() {
-    return keyDirection;
-  }
-
-  canvas.addEventListener('pointerdown', onPointerDown);
-  canvas.addEventListener('pointermove', onPointerMove);
-  canvas.addEventListener('pointerup', onPointerUp);
-  canvas.addEventListener('pointercancel', onPointerUp);
-  window.addEventListener('keydown', onKeyDown);
-  window.addEventListener('keyup', onKeyUp);
-
-  return { takeActions, takeDrag, isDragging, direction };
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      input.started = true;
+      lullabyStart();
+      if (e.key === 'ArrowLeft') input.leftHeld = true;
+      if (e.key === 'ArrowRight') input.rightHeld = true;
+    }
+    if (e.key === ' ' || e.key === 'Enter') {
+      input.started = true;
+      lullabyStart();
+    }
+    if (e.key === 'r' || e.key === 'R') {
+      // A quiet restart, for anyone who wants another night.
+      location.reload();
+    }
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.key === 'ArrowLeft') input.leftHeld = false;
+    if (e.key === 'ArrowRight') input.rightHeld = false;
+  });
 }

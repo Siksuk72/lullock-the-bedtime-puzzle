@@ -1,31 +1,36 @@
-// The room's dimming: one number, 0 (dusk, bright) to 1 (near-dark), that drifts toward
-// its target — one third per settled star-picture — over seconds, never in a jump. The
-// renderer reads it; the hum reads it too, and quiets as the room darkens.
-import { DIM, PICTURES } from './config.js';
+// dimming.js — the light that falls, a third at a time, as boats come home.
+// The lamp never jumps darker; it sinks, slowly, like the evening.
 
-export function createDimming() {
-  const state = { level: 0, target: 0, quietTimer: 0 };
+const dimming = {
+  light: 1.0, // what the scene is lit by right now
+  target: 1.0, // where it is sinking toward
+  lampOut: false, // true once the last boat is home and the lamp goes out
+  lampOutT: 0, // seconds since the lamp began to go out
+};
 
-  /** Called when a picture settles: the target darkens by one third of the room. */
-  function onSettled(settledCount) {
-    state.target = Math.min(1, settledCount / PICTURES.length);
-    if (settledCount === PICTURES.length) state.quietTimer = DIM.quietSeconds;
+function updateDimming(dt) {
+  const target = LIGHT_LEVELS[boatsHome()];
+  dimming.target = target;
+  // Sink gently toward the target — about four seconds a third.
+  const rate = 0.25;
+  if (dimming.light > dimming.target) {
+    dimming.light = Math.max(dimming.target, dimming.light - rate * dt);
+  } else if (dimming.light < dimming.target) {
+    dimming.light = Math.min(dimming.target, dimming.light + rate * dt);
   }
 
-  /**
-   * One fixed step. Returns true when the last picture has settled, the room has reached
-   * near-dark, and the quiet has run out — the moment the breathing cue begins. The three
-   * conditions are checked apart, so a slow dim can never strand the cue: the timer may
-   * run out first, and the cue still begins the moment the room is dark enough.
-   */
-  function step(dt) {
-    const rate = dt / DIM.easeSeconds;
-    if (state.level < state.target) state.level = Math.min(state.target, state.level + rate);
-    else if (state.level > state.target) state.level = Math.max(state.target, state.level - rate);
-    if (state.quietTimer > 0) state.quietTimer -= dt;
-    if (state.target >= 1 && state.quietTimer <= 0 && state.level >= 0.98) return true;
-    return false;
+  // When the last boat is home, the lamp itself goes out.
+  if (boatsHome() === boats.length && !dimming.lampOut) {
+    dimming.lampOut = true;
+    dimming.lampOutT = 0;
   }
+  if (dimming.lampOut) {
+    dimming.lampOutT += dt;
+    lighthouse.beamAlpha = Math.max(0, 1 - dimming.lampOutT / 4);
+  }
+}
 
-  return { state, onSettled, step };
+// How quiet the sea has become: 1 at dusk, ~0.25 when the lamp is out.
+function quietLevel() {
+  return 0.25 + 0.75 * dimming.light;
 }

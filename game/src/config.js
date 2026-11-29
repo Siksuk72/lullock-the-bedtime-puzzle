@@ -1,119 +1,86 @@
-// Every tuning number, colour and star-picture in one place. The playfield is a fixed
-// 1280x720 logical area; the renderer scales it to the window, so no rule below depends
-// on the screen size. Everything here is slow on purpose: this is a game for winding down.
+// The Last Light — shared constants and small helpers.
+// One slow rotating puzzle: turn the lamp, guide three boats home,
+// the light dims, the sea quiets, and a slow breath closes the night.
 
-export const FIELD = { width: 1280, height: 720, centerX: 640, centerY: 372 };
-
-/** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
-export const STEP = 1 / 60;
-
-/** The moon-dial: a wooden ring the player turns by dragging, or with the arrow keys. */
-export const DIAL = {
-  radius: 252,
-  /** The fastest the dial is ever allowed to turn, radians per second: a slow, sleepy turn. */
-  maxSpeed: 0.55,
-  /** How quickly a flick dies away; the dial glides, then rests. */
-  damping: 2.4,
-  /** Arrow keys turn the dial at this speed: slower than any drag. */
-  keySpeed: 0.22,
-  /** How close, in radians, the dial must be to a star-picture's home for it to settle. */
-  settleTolerance: 0.075,
-  /** The dial must be turning slower than this (rad/s) before a picture may settle. */
-  settleMaxSpeed: 0.16,
-  /** Seconds a picture takes to drift into its settled place: no snap, a slow ease. */
-  settleSeconds: 1.8,
-  /** How near, in radians, counts as "almost there" for the gentle hint glow. */
-  nearHint: 0.38,
+const LL = {
+  W: 1280,
+  H: 720,
+  HORIZON_Y: 430,
+  TAU: Math.PI * 2,
 };
 
-/**
- * The three star-pictures. Each one is a small set of stars fixed to the dial at the
- * relative angles and radii below; the dial's home angle is where those stars meet their
- * glimmers in the sky. Original names, original shapes: a moth, a lantern, a sleeping fox.
- */
-export const PICTURES = [
-  {
-    name: 'The Moth',
-    home: 0.55,
-    stars: [
-      { angle: -0.42, radius: 236 },
-      { angle: -0.18, radius: 262 },
-      { angle: 0.0, radius: 228 },
-      { angle: 0.2, radius: 260 },
-      { angle: 0.44, radius: 238 },
-    ],
-  },
-  {
-    name: 'The Lantern',
-    home: 2.62,
-    stars: [
-      { angle: -0.5, radius: 244 },
-      { angle: -0.3, radius: 268 },
-      { angle: -0.1, radius: 238 },
-      { angle: 0.12, radius: 264 },
-      { angle: 0.32, radius: 240 },
-      { angle: 0.5, radius: 254 },
-    ],
-  },
-  {
-    name: 'The Sleeping Fox',
-    home: 4.72,
-    stars: [
-      { angle: -0.46, radius: 232 },
-      { angle: -0.22, radius: 258 },
-      { angle: 0.02, radius: 230 },
-      { angle: 0.24, radius: 262 },
-      { angle: 0.46, radius: 242 },
-    ],
-  },
-];
-
-/** Dimming: each settled picture darkens the room by one third, eased, never jumped. */
-export const DIM = {
-  /** Seconds the room takes to drift from one dim level to the next. */
-  easeSeconds: 4.0,
-  /** How dark the overlay is at full dim (the breathing cue still shines through). */
-  maxOverlay: 0.66,
-  /** Seconds of near-dark quiet after the last picture before the breathing cue. */
-  quietSeconds: 2.5,
+// The lamp lives on the point at the left; its beam sweeps the sea.
+const LAMP = {
+  x: 170,
+  y: 252,
+  minAngle: -0.2, // radians from +x, slightly upward
+  maxAngle: 1.0, // down across the sea
+  maxSpeed: 0.30, // rad per second — the lamp never hurries
+  beamLength: 1120,
+  beamHalfAngle: 0.12,
 };
 
-/** The closing breathing cue: inhale 4, hold 7, exhale 8 — two slow rounds, then goodnight. */
-export const BREATH = {
-  inhale: 4,
-  hold: 7,
-  exhale: 8,
+// A boat is caught when the beam rests on it while barely moving.
+const CATCH = {
+  angleWindow: 0.10, // radians either side of the boat's bearing
+  maxTurnSpeed: 0.06, // rad per second — "barely moving"
+  settleSeconds: 1.2, // how long the beam must rest on the boat
+  sailSeconds: 6.0, // the slow sail home
+};
+
+// 4-7-8 breathing: in for 4, hold for 7, out for 8.
+const BREATH = {
+  inSeconds: 4,
+  holdSeconds: 7,
+  outSeconds: 8,
   rounds: 2,
-  /** Circle radius, in logical pixels, at the bottom and top of a breath. */
-  radiusSmall: 66,
-  radiusLarge: 170,
 };
 
-/** The far stars scattered over the sky (seeded, so every visit looks the same). */
-export const SKY_STARS = 110;
+// Light falls by a third with every boat home, then nearly out.
+const LIGHT_LEVELS = [1.0, 0.66, 0.38, 0.14];
 
-/** Calm, low-contrast dusk colours, bright and dark ends; dimming blends between them. */
-export const PALETTE = {
-  skyTopBright: [58, 63, 102],
-  skyTopDark: [10, 13, 30],
-  skyBottomBright: [217, 160, 107],
-  skyBottomDark: [26, 32, 54],
-  hillBright: [74, 66, 96],
-  hillDark: [14, 17, 34],
-  woodBright: [138, 106, 79],
-  woodDark: [58, 47, 38],
-  woodEdgeBright: [96, 72, 52],
-  woodEdgeDark: [38, 30, 25],
-  starBright: [255, 233, 184],
-  starDark: [214, 226, 255],
-  glimmer: [190, 200, 235],
-  textBright: [244, 236, 220],
-  textDark: [196, 204, 228],
-  mutedBright: [203, 192, 178],
-  mutedDark: [140, 148, 176],
-  moonBright: [250, 238, 205],
-  moonDark: [226, 232, 248],
+const PALETTE = {
+  skyTop: [26, 35, 64],
+  skyHorizon: [58, 74, 107],
+  seaTop: [22, 35, 61],
+  seaDeep: [12, 21, 38],
+  moon: [232, 228, 208],
+  beam: [255, 214, 140],
+  lamp: [255, 214, 140],
+  stone: [138, 127, 114],
+  stoneDark: [84, 76, 68],
+  hull: [107, 74, 53],
+  wood: [94, 70, 48],
+  text: 'rgb(216,210,192)',
+  textDim: 'rgb(178,174,158)',
 };
 
-export const FONT_SERIF = "Georgia, 'Times New Roman', serif";
-export const FONT_SANS = "system-ui, -apple-system, 'Segoe UI', sans-serif";
+function clamp(v, lo, hi) {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
+function mixColor(c1, c2, t) {
+  return [
+    Math.round(lerp(c1[0], c2[0], t)),
+    Math.round(lerp(c1[1], c2[1], t)),
+    Math.round(lerp(c1[2], c2[2], t)),
+  ];
+}
+
+// A color darkened by the falling light, never to full black.
+function dimmed(rgb, light) {
+  const f = 0.12 + 0.88 * light;
+  return `rgb(${Math.round(rgb[0] * f)},${Math.round(rgb[1] * f)},${Math.round(rgb[2] * f)})`;
+}
+
+function rgba(rgb, a) {
+  return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a})`;
+}
+
+function easeInOut(t) {
+  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+}
